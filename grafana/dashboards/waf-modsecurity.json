@@ -1,0 +1,82 @@
+{
+  "title": "WAF - ModSecurity Overview",
+  "uid": "waf-modsecurity",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests per minute",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({job=\"waf-access\"}[1m]))",
+          "legendFormat": "requests"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "ModSecurity blocks per minute",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        {
+          "expr": "sum(count_over_time({job=\"waf-error\"} |= \"ModSecurity\" |= \"denied\" [1m]))",
+          "legendFormat": "blocked"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Top triggered rule IDs",
+      "type": "bargauge",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        {
+          "expr": "topk(10, sum by (rule_id) (count_over_time({job=\"waf-error\", rule_id!=\"\"}[24h])))",
+          "legendFormat": "{{rule_id}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Recent ModSecurity denials",
+      "type": "logs",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        {
+          "expr": "{job=\"waf-error\"} |= \"ModSecurity\" |= \"denied\""
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Total requests (24h)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 16 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        { "expr": "sum(count_over_time({job=\"waf-access\"}[24h]))" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Total blocked (24h)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 16 },
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "targets": [
+        { "expr": "sum(count_over_time({job=\"waf-error\"} |= \"ModSecurity\" |= \"denied\" [24h]))" }
+      ]
+    }
+  ]
+}

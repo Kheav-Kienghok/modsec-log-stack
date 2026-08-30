@@ -1,0 +1,73 @@
+services:
+  waf:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NGINX_VERSION: ${NGINX_VERSION:-1.26.3}
+    image: ghcr.io/kheav-kienghok/nginx-modsecurity:v1.0.7
+    restart: unless-stopped
+    ports:
+      - "${WAF_PORT:-80}:80"
+    environment:
+      UPSTREAM: ${UPSTREAM}
+    volumes:
+      # Persist Nginx access/error logs on the host
+      - ./logs/waf:/var/log/nginx
+      # Mount the Nginx server configuration template
+      # The entrypoint generates default.conf from this template.
+      - ./conf/default.conf.template:/usr/local/nginx/conf/conf.d/default.conf.template:ro
+    networks:
+      - waf-net
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: waf-alloy
+    restart: unless-stopped
+    command: run --server.http.listen-addr=0.0.0.0:12345 /etc/alloy/config.river
+    volumes:
+      # Read-only access to the same log files the waf service writes to
+      - ./logs/waf:/var/log/nginx:ro
+      - ./conf/alloy-config.river:/etc/alloy/config.river:ro
+    depends_on:
+      - waf
+      - loki
+    networks:
+      - waf-net
+
+  loki:
+    image: grafana/loki:2.9.8
+    container_name: waf-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./conf/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - waf-net
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: waf-grafana
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - loki
+    networks:
+      - waf-net
+
+networks:
+  waf-net:
+    driver: bridge
+
+volumes:
+  loki-data:
+  grafana-data:

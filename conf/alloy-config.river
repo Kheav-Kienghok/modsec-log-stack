@@ -1,0 +1,39 @@
+// Discover the two log files written by the waf service
+local.file_match "waf_logs" {
+  path_targets = [
+    {"__path__" = "/var/log/nginx/access.log", "job" = "waf-access", "service" = "waf"},
+    {"__path__" = "/var/log/nginx/error.log",  "job" = "waf-error",  "service" = "waf"},
+  ]
+}
+
+// Tail the discovered files
+loki.source.file "waf" {
+  targets    = local.file_match.waf_logs.targets
+  forward_to = [loki.process.waf.receiver]
+}
+
+// Light processing: pull the ModSecurity rule id and message out of
+// blocked-request lines in error.log so they become queryable labels.
+loki.process "waf" {
+  forward_to = [loki.write.default.receiver]
+
+  stage.match {
+    selector = "{job=\"waf-error\"}"
+
+    stage.regex {
+      expression = `\[id "(?P<rule_id>\d+)"\].*\[msg "(?P<msg>[^"]+)"\]`
+    }
+
+    stage.labels {
+      values = {
+        rule_id = "",
+      }
+    }
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
